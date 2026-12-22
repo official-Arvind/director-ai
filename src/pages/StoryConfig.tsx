@@ -1,166 +1,333 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getCharacters, type Character, saveStory, type Story } from '../lib/db';
+import { motion } from 'framer-motion';
+import { ArrowLeft, Play, Plus, Sparkles, X, Zap } from 'lucide-react';
+import { getCharacters, getProfile, saveCharacter, saveStory } from '../lib/db';
+import { runDirectorBatch } from '../lib/directorTools';
 import { buildOrchestratorPrompt } from '../lib/gemini';
-import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft, Play, Plus, X } from 'lucide-react';
+import type { BatchMode, Character, Story } from '../lib/types';
+import { CHARACTER_ACCENTS, STAGE_PRESETS } from '../lib/types';
 
 export default function StoryConfig() {
   const [characters, setCharacters] = useState<Character[]>([]);
   const [name, setName] = useState('');
   const [startingPoint, setStartingPoint] = useState('');
-  const [selectedChars, setSelectedChars] = useState<string[]>(['', '']); // Start with 2 required
+  const [selectedChars, setSelectedChars] = useState<string[]>([]);
   const [dynamics, setDynamics] = useState('');
-  const [isParsing, setIsParsing] = useState(false);
-  
+  const [visualStyle, setVisualStyle] = useState(STAGE_PRESETS[0].id);
+  const [batchMode, setBatchMode] = useState<BatchMode>('act');
+  const [autoGenerate, setAutoGenerate] = useState(true);
+  const [hasApiKey, setHasApiKey] = useState(false);
+  const [isLaunching, setIsLaunching] = useState(false);
+  const [error, setError] = useState('');
+
   const navigate = useNavigate();
 
   useEffect(() => {
-    loadChars();
+    let active = true;
+    (async () => {
+      const [c, p] = await Promise.all([getCharacters(), getProfile()]);
+      if (!active) return;
+      setCharacters(c);
+      setHasApiKey(Boolean(p?.apiKeys?.some(k => k.trim().length > 0)));
+      if (p?.defaultBatchMode) setBatchMode(p.defaultBatchMode);
+      if (c.length >= 2) {
+        setSelectedChars(prev => (prev.length === 0 ? [c[0].id, c[1].id] : prev));
+      }
+    })();
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const loadChars = async () => {
-    const c = await getCharacters();
-    setCharacters(c);
-    if (c.length >= 2) {
-      setSelectedChars([c[0].id, c[1].id]);
+  const handleInstallSampleCast = async () => {
+    const samples: Character[] = [
+      {
+        id: `char-${crypto.randomUUID().slice(0, 8)}`,
+        name: 'Sora Takahashi',
+        age: 27,
+        accentColor: CHARACTER_ACCENTS[0],
+        archetype: 'Neon Archivist',
+        description:
+          'Wry, restless restorer of lost magnetic tapes who remembers conversations word for word but distrusts her own motives.',
+        createdAt: Date.now(),
+      },
+      {
+        id: `char-${crypto.randomUUID().slice(0, 8)}`,
+        name: 'Julian Vance',
+        age: 34,
+        accentColor: CHARACTER_ACCENTS[1],
+        archetype: 'Night Conductor',
+        description:
+          'Measured, quietly devastating strategist who drives the last midnight train across border towns. Always arrives three minutes early.',
+        createdAt: Date.now() + 10,
+      },
+    ];
+    await Promise.all(samples.map(s => saveCharacter(s)));
+    const updated = await getCharacters();
+    setCharacters(updated);
+    setSelectedChars([samples[0].id, samples[1].id]);
+  };
+
+  const toggleOrAddChar = () => {
+    const unused = characters.find(c => !selectedChars.includes(c.id));
+    if (unused && selectedChars.length < 6) {
+      setSelectedChars(prev => [...prev, unused.id]);
     }
-  };
-
-  const updateSelectedChar = (index: number, val: string) => {
-    const newArr = [...selectedChars];
-    newArr[index] = val;
-    setSelectedChars(newArr);
-  };
-
-  const removeChar = (index: number) => {
-    const newArr = [...selectedChars];
-    newArr.splice(index, 1);
-    setSelectedChars(newArr);
   };
 
   const handleStart = async () => {
-    const uniqueChars = new Set(selectedChars.filter(c => c !== ''));
-    if (!name || !startingPoint || !dynamics || uniqueChars.size < 2) {
-      alert("Please fill all fields and select at least two different characters.");
+    setError('');
+    const uniqueCharIds = Array.from(new Set(selectedChars.filter(Boolean)));
+    if (!name.trim() || !startingPoint.trim() || !dynamics.trim()) {
+      setError('Please enter a story title, opening scene, and character dynamics.');
+      return;
+    }
+    if (uniqueCharIds.length < 2) {
+      setError('Select at least 2 distinct characters for multi-POV orchestration.');
       return;
     }
 
-    setIsParsing(true);
+    setIsLaunching(true);
     try {
-      const activeCharIds = Array.from(uniqueChars);
-      const activeCharObjs = activeCharIds.map(id => characters.find(c => c.id === id)!).filter(Boolean);
-      
-      const orchestratorPrompt = await buildOrchestratorPrompt(dynamics, activeCharObjs);
-      
-      const newStory: Story = {
+      const charMap: Record<string, Character> = {};
+      characters.forEach(c => {
+        charMap[c.id] = c;
+      });
+      const activeChars = uniqueCharIds.map(id => charMap[id]).filter(Boolean);
+      const preset = STAGE_PRESETS.find(p => p.id === visualStyle) || STAGE_PRESETS[0];
+
+      const story: Story = {
         id: crypto.randomUUID(),
-        name,
-        startingPoint,
-        characterIds: activeCharIds,
-        relationshipDynamics: dynamics,
+        name: name.trim(),
+        startingPoint: startingPoint.trim(),
+        characterIds: uniqueCharIds,
+        relationshipDynamics: dynamics.trim(),
+        visualStyle: preset.id,
+        batchMode,
         createdAt: Date.now(),
-        orchestratorPrompt: orchestratorPrompt,
+        updatedAt: Date.now(),
+        orchestratorPrompt: buildOrchestratorPrompt(
+          dynamics.trim(),
+          activeChars,
+          `${preset.name}: ${preset.description}`
+        ),
+        stats: {
+          apiCalls: 0,
+          toolCalls: 0,
+          beatsGenerated: 0,
+          scenesCreated: 0,
+          elementsDrawn: 0,
+          fxTriggered: 0,
+        },
       };
 
-      await saveStory(newStory);
-      navigate(`/story/${newStory.id}`);
+      await saveStory(story);
 
-    } catch (e) {
-      alert("Failed to parse dynamics. Check API keys.");
-      console.error(e);
-      setIsParsing(false);
+      // Optional: build the entire opening act or complete 3-act story right now in ONE single API call!
+      if (autoGenerate && hasApiKey) {
+        await runDirectorBatch({
+          story,
+          scenes: [],
+          beats: [],
+          characters: charMap,
+          directorNote: `Launch the story from: ${story.startingPoint}`,
+          batchMode,
+        });
+      }
+
+      navigate(`/story/${story.id}`);
+    } catch (err: any) {
+      console.error(err);
+      setError(err?.message || 'Failed to launch story canvas.');
+      setIsLaunching(false);
     }
   };
 
   return (
-    <div className="container" style={{ maxWidth: '800px', padding: '4rem 2rem' }}>
-      <button className="glass-button mb-4" onClick={() => navigate('/')}>
-        <ArrowLeft size={16} /> Back to Dashboard
+    <motion.div
+      className="page-container narrow"
+      initial={{ opacity: 0, y: 14 }}
+      animate={{ opacity: 1, y: 0 }}
+    >
+      <button className="btn-ghost" onClick={() => navigate('/dashboard')} style={{ marginBottom: '1.5rem' }}>
+        <ArrowLeft size={14} /> Back to Library
       </button>
 
-      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="glass-panel" style={{ padding: '3rem' }}>
-        <h1 style={{ marginBottom: '2rem', textAlign: 'center' }}>Director's Cut Configuration</h1>
-        
-        <div className="flex-col gap-4">
-          <div>
-            <label>Story Name</label>
-            <input className="glass-input mt-4" value={name} onChange={e => setName(e.target.value)} placeholder="e.g. The Midnight Heist" />
+      <header style={{ marginBottom: '2rem' }}>
+        <p className="mono-label" style={{ color: 'var(--amber)', marginBottom: 6 }}>
+          New Live Story Canvas
+        </p>
+        <h1 className="font-serif page-title">Configure Your Production</h1>
+        <p className="page-subtitle">
+          One unified AI will direct every selected character POV and draw the living animated canvas using batched tool calls.
+        </p>
+      </header>
+
+      <div className="form-surface">
+        <div className="field-group">
+          <label className="field-label">Story Title</label>
+          <input
+            className="field-input"
+            value={name}
+            onChange={e => setName(e.target.value)}
+            placeholder="e.g. The Midnight Signal"
+          />
+        </div>
+
+        <div className="field-group">
+          <label className="field-label">Opening Scene & Atmosphere</label>
+          <textarea
+            className="field-input"
+            value={startingPoint}
+            onChange={e => setStartingPoint(e.target.value)}
+            placeholder="e.g. A misty cliffside observatory minutes before a solar eclipse. An old radio crackles to life with a familiar voice..."
+            style={{ minHeight: 88, resize: 'vertical' }}
+          />
+        </div>
+
+        <div className="field-group">
+          <div className="flex justify-between items-center" style={{ marginBottom: 8 }}>
+            <label className="field-label" style={{ margin: 0 }}>
+              Cast (2–6 Characters · All Voiced by 1 AI)
+            </label>
+            {characters.length >= 2 && selectedChars.length < Math.min(6, characters.length) && (
+              <button className="studio-chip" onClick={toggleOrAddChar}>
+                <Plus size={12} /> Add Actor
+              </button>
+            )}
           </div>
 
-          <div>
-            <label>Starting Point & Opening Scene</label>
-            <textarea 
-              className="glass-input mt-4" 
-              value={startingPoint} 
-              onChange={e => setStartingPoint(e.target.value)} 
-              placeholder="e.g. A rainy night in an abandoned warehouse..."
-              style={{ minHeight: '80px', resize: 'vertical' }}
-            />
-          </div>
-
-          <div>
-            <div className="flex justify-between items-center mb-4">
-              <label>Cast (Min 2)</label>
-              {selectedChars.length < Math.min(4, characters.length) && (
-                <button 
-                  className="glass-button" 
-                  style={{ padding: '6px 12px', fontSize: '0.8rem' }}
-                  onClick={() => setSelectedChars([...selectedChars, characters[0]?.id || ''])}
-                >
-                  <Plus size={14} /> Add Character
-                </button>
-              )}
+          {characters.length < 2 ? (
+            <div className="inline-notice">
+              <Sparkles size={15} style={{ color: 'var(--amber)', flexShrink: 0 }} />
+              <span>You need at least 2 characters in your vault to direct a multi-POV story.</span>
+              <button className="studio-chip is-active" onClick={handleInstallSampleCast}>
+                Add Sample Cast
+              </button>
             </div>
-            
-            <AnimatePresence>
-              {selectedChars.map((charId, idx) => (
-                <motion.div 
-                  initial={{ opacity: 0, height: 0 }} 
-                  animate={{ opacity: 1, height: 'auto' }} 
-                  exit={{ opacity: 0, height: 0 }}
-                  key={idx} 
-                  className="flex items-center gap-2 mb-2"
-                >
-                  <select 
-                    className="glass-input" 
-                    value={charId} 
-                    onChange={e => updateSelectedChar(idx, e.target.value)}
+          ) : (
+            <div className="flex-col gap-2">
+              {selectedChars.map((cid, idx) => (
+                <div key={idx} className="flex gap-2 items-center">
+                  <select
+                    className="field-input"
+                    value={cid}
+                    onChange={e => {
+                      const next = [...selectedChars];
+                      next[idx] = e.target.value;
+                      setSelectedChars(next);
+                    }}
                   >
-                    {characters.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    {characters.map(c => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} ({c.age})
+                      </option>
+                    ))}
                   </select>
-                  {idx >= 2 && (
-                    <button className="glass-button danger" style={{ padding: '12px' }} onClick={() => removeChar(idx)}>
-                      <X size={16} />
+                  {selectedChars.length > 2 && (
+                    <button
+                      className="studio-icon-btn danger"
+                      onClick={() => setSelectedChars(prev => prev.filter((_, i) => i !== idx))}
+                    >
+                      <X size={15} />
                     </button>
                   )}
-                </motion.div>
+                </div>
               ))}
-            </AnimatePresence>
-          </div>
-
-          <div>
-            <label>Relationship Dynamics & Story Premise</label>
-            <textarea 
-              className="glass-input mt-4" 
-              value={dynamics} 
-              onChange={e => setDynamics(e.target.value)} 
-              placeholder="e.g. Amit secretly loves Neha, but Neha is obsessed with revenge. Raj is the wild card..."
-              style={{ minHeight: '100px', resize: 'vertical' }}
-            />
-            <p style={{ fontSize: '0.85rem', marginTop: '0.5rem' }}>* This will be woven into the AI Orchestrator's core memory.</p>
-          </div>
-
-          <button 
-            className="glass-button primary w-full" 
-            style={{ marginTop: '1rem', padding: '15px' }} 
-            onClick={handleStart}
-            disabled={isParsing}
-          >
-            {isParsing ? 'Assembling Cast & Initializing Memory...' : <><Play size={18} /> Action!</>}
-          </button>
+            </div>
+          )}
         </div>
-      </motion.div>
-    </div>
+
+        <div className="field-group">
+          <label className="field-label">Relationship Dynamics & Conflict</label>
+          <textarea
+            className="field-input"
+            value={dynamics}
+            onChange={e => setDynamics(e.target.value)}
+            placeholder="e.g. Sora believes Julian destroyed the last tape on purpose; Julian actually hid it to protect her..."
+            style={{ minHeight: 96, resize: 'vertical' }}
+          />
+        </div>
+
+        {/* Visual Stage Preset Picker */}
+        <div className="field-group">
+          <label className="field-label">Visual Stage Direction</label>
+          <div className="preset-grid">
+            {STAGE_PRESETS.map(p => (
+              <button
+                key={p.id}
+                type="button"
+                className={`preset-card ${visualStyle === p.id ? 'is-active' : ''}`}
+                onClick={() => setVisualStyle(p.id)}
+              >
+                <div
+                  className="preset-swatch"
+                  style={{
+                    background: `linear-gradient(110deg, ${p.palette.skyTop}, ${p.palette.skyBottom}, ${p.palette.accent})`,
+                  }}
+                />
+                <div className="preset-name">{p.name}</div>
+                <div className="preset-desc">{p.weather.replace(/_/g, ' ')} · {p.lighting.replace(/_/g, ' ')}</div>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Minimal API Call Mode Selector */}
+        <div className="field-group">
+          <label className="field-label">API-Call Efficiency Mode</label>
+          <div className="batch-mode-grid">
+            {[
+              { id: 'full_story' as BatchMode, title: 'Whole Story in 1 Call', desc: 'Generates 3 Acts, 9–12 POV beats & drawn scenes in 1 single request.' },
+              { id: 'act' as BatchMode, title: 'Act Batch (Recommended)', desc: '5–6 POV beats + animated canvas choreography per API call.' },
+              { id: 'beat' as BatchMode, title: 'Beat-by-Beat', desc: '1–2 focused turns per call for tight manual steering.' },
+            ].map(opt => (
+              <button
+                key={opt.id}
+                type="button"
+                className={`preset-card ${batchMode === opt.id ? 'is-active' : ''}`}
+                onClick={() => setBatchMode(opt.id)}
+              >
+                <div className="preset-name" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <Zap size={12} style={{ color: 'var(--amber)' }} /> {opt.title}
+                </div>
+                <div className="preset-desc">{opt.desc}</div>
+              </button>
+            ))}
+          </div>
+
+          <label className="checkbox-row">
+            <input
+              type="checkbox"
+              checked={autoGenerate}
+              onChange={e => setAutoGenerate(e.target.checked)}
+              disabled={!hasApiKey}
+            />
+            <span>
+              {hasApiKey
+                ? 'Immediately execute the first AI tool-call batch upon launch (1 API call)'
+                : 'Open blank canvas first (add a Gemini API key in Settings to auto-generate)'}
+            </span>
+          </label>
+        </div>
+
+        {error && <div className="form-error">{error}</div>}
+
+        <button
+          className="btn-amber w-full"
+          style={{ padding: '14px 24px', fontSize: '0.96rem', marginTop: 8 }}
+          onClick={handleStart}
+          disabled={isLaunching}
+        >
+          <Play size={16} />
+          {isLaunching
+            ? autoGenerate && hasApiKey
+              ? 'Single AI Drawing Scenes & Writing POVs...'
+              : 'Preparing Canvas...'
+            : 'Action — Open Live Canvas'}
+        </button>
+      </div>
+    </motion.div>
   );
 }
