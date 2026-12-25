@@ -1,3 +1,5 @@
+import type { ComicCharacterRig } from './comicTypes';
+
 export type BatchMode = 'beat' | 'act' | 'full_story';
 
 export type WeatherType =
@@ -294,6 +296,7 @@ export interface Character {
   imageUrl?: string;
   accentColor?: string;
   archetype?: string;
+  comicRig?: ComicCharacterRig;
 }
 
 export interface Story {

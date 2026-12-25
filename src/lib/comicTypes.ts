@@ -1,8 +1,8 @@
 export type ComicArtStyle =
+  | 'colorful_anime'
+  | 'anime'
   | 'pencil'
   | '3d'
-  | 'anime'
-  | 'colorful_anime'
   | 'noir_ink'
   | 'watercolor';
 
@@ -37,7 +37,81 @@ export type ComicPanelFx =
   | 'halftone_heavy'
   | 'energy_aura'
   | 'snow'
-  | 'lens_flare';
+  | 'lens_flare'
+  | 'smoke_poof'
+  | 'lightning_arcs'
+  | 'beta_flash'
+  | 'screen_crack'
+  | 'crosshatch_shadow';
+
+export type ComicReactionSymbolType =
+  | 'anger_vein'
+  | 'sweat_drop'
+  | 'spark_shock'
+  | 'question_mark'
+  | 'exclaim_burst'
+  | 'glowing_eye_trail';
+
+export interface ComicReactionSymbol {
+  type: ComicReactionSymbolType;
+  x: number; // 0..1000 panel coords
+  y: number;
+  scale?: number;
+  color?: string;
+}
+
+export interface ComicCustomVectorLayer {
+  id: string;
+  layer: 'bg' | 'mid' | 'fg';
+  d?: string; // arbitrary SVG path string in 0..1000 panel coords
+  primitive?: 'path' | 'polygon' | 'circle' | 'ellipse' | 'line' | 'rect';
+  points?: string;
+  x?: number;
+  y?: number;
+  x2?: number;
+  y2?: number;
+  radius?: number;
+  width?: number;
+  height?: number;
+  fill?: string;
+  stroke?: string;
+  strokeWidth?: number;
+  opacity?: number;
+  glow?: boolean;
+  label?: string;
+}
+
+export interface ComicPanelCamera {
+  zoom?: number; // 0.8..1.8
+  panX?: number; // -250..250
+  panY?: number; // -250..250
+  focalX?: number; // 100..900 speedline vanishing point
+  focalY?: number; // 100..900
+  dutchAngle?: number; // -12..12 degrees
+}
+
+export interface ComicPanel {
+  id: string;
+  label?: string;
+  cameraAngle: ComicCameraAngle;
+  camera?: ComicPanelCamera;
+  clipPolygonPoints?: string; // optional custom panel polygon points (0..1000 page space)
+  skyTop: string;
+  skyMid?: string;
+  skyBottom: string;
+  accent: string;
+  lighting?: 'dramatic' | 'backlit' | 'sunset' | 'moonlit' | 'flash' | 'studio_3d' | 'soft' | 'daylight' | 'chiaroscuro';
+  fx: ComicPanelFx;
+  extraFx?: ComicPanelFx[];
+  sceneElements: ComicSceneElement[];
+  customLayers?: ComicCustomVectorLayer[];
+  characters: ComicPanelCharacter[];
+  symbols?: ComicReactionSymbol[];
+  caption?: string;
+  captionPos?: 'tl' | 'tr' | 'bl' | 'br';
+  dialogues: ComicDialogue[];
+  sfx?: ComicSfx;
+}
 
 export type ComicHairStyle =
   | 'spiky'
@@ -46,7 +120,13 @@ export type ComicHairStyle =
   | 'ponytail'
   | 'sleek'
   | 'hooded'
-  | 'short_messy';
+  | 'short_messy'
+  | 'wavy_layered'
+  | 'twin_tails'
+  | 'undercut'
+  | 'dreads'
+  | 'afro'
+  | 'bald';
 
 export type ComicAccessory =
   | 'none'
@@ -58,6 +138,64 @@ export type ComicAccessory =
   | 'visor'
   | 'coat_collar';
 
+export type ComicJawline = 'soft' | 'oval' | 'sharp' | 'square' | 'heart';
+export type ComicEyeShape = 'round' | 'almond' | 'sharp_shonen' | 'narrow_cool' | 'wide_expressive';
+export type ComicBrowStyle = 'thin' | 'bold' | 'fierce' | 'arched' | 'scarred';
+export type ComicFaceMark =
+  | 'none'
+  | 'whiskers'
+  | 'cheek_scar'
+  | 'eye_scar'
+  | 'freckles'
+  | 'blush'
+  | 'war_paint'
+  | 'glasses_wire'
+  | 'forehead_mark'
+  | 'goatee'
+  | 'stubble';
+
+export type ComicOutfitStyle =
+  | 'tactical_jacket'
+  | 'trench_coat'
+  | 'school_uniform'
+  | 'kimono_robe'
+  | 'street_hoodie'
+  | 'armor_plate'
+  | 'suit_tie'
+  | 'tracksuit'
+  | 'bodysuit'
+  | 'casual_tee';
+
+export type ComicCapeStyle = 'none' | 'cape' | 'scarf' | 'muffler' | 'shoulder_mantle';
+export type ComicBuild = 'petite' | 'slim' | 'athletic' | 'broad' | 'stocky' | 'towering';
+
+export type ComicCharacterArchetype =
+  | 'generic'
+  | 'robot_cat'
+  | 'school_boy'
+  | 'school_girl'
+  | 'big_bully'
+  | 'rich_kid'
+  | 'ninja_boy'
+  | 'shadow_ninja';
+
+export type ComicPropType =
+  | 'none'
+  | 'air_cannon'
+  | 'bamboo_copter'
+  | 'rasengan'
+  | 'big_light'
+  | 'kunai'
+  | 'shuriken'
+  | 'dorayaki'
+  | 'ramen_bowl'
+  | 'scroll'
+  | 'katana'
+  | 'energy_blade'
+  | 'staff'
+  | 'shield'
+  | 'book';
+
 export type ComicPose =
   | 'standing'
   | 'running'
@@ -66,7 +204,12 @@ export type ComicPose =
   | 'clashing'
   | 'looking_back'
   | 'kneeling'
-  | 'closeup_face';
+  | 'closeup_face'
+  | 'flying'
+  | 'charging'
+  | 'laughing'
+  | 'panicking'
+  | 'guarding';
 
 export type ComicExpression =
   | 'neutral'
@@ -77,7 +220,9 @@ export type ComicExpression =
   | 'sad'
   | 'smirk'
   | 'scared'
-  | 'intense';
+  | 'intense'
+  | 'grin'
+  | 'panic';
 
 export type ComicSpeechStyle = 'speech' | 'thought' | 'shout' | 'whisper';
 
@@ -97,21 +242,55 @@ export type ComicScenePrimitiveType =
   | 'moon_sun'
   | 'portal'
   | 'train'
-  | 'streetlamp';
+  | 'streetlamp'
+  | 'tokyo_park'
+  | 'anywhere_door'
+  | 'clouds_dramatic'
+  | 'cracked_ground'
+  | 'energy_clash'
+  | 'shadow_clones'
+  | 'konoha_trees'
+  | 'torii_gate'
+  | 'smoke_bank'
+  | 'kunai_volley';
 
 export interface ComicCharacterRig {
   id: string;
   name: string;
   role?: string;
+  archetype?: ComicCharacterArchetype;
   accentColor: string;
   skinTone: string;
+  skinShadowTone?: string;
+  eyeColor?: string;
+  eyeShape?: ComicEyeShape;
+  eyebrowStyle?: ComicBrowStyle;
+  jawline?: ComicJawline;
+  faceMarks?: ComicFaceMark;
   hairColor: string;
+  hairHighlightColor?: string;
   outfitColor: string;
   secondaryColor?: string;
+  outfitStyle?: ComicOutfitStyle;
+  capeOrScarf?: ComicCapeStyle;
   hairStyle: ComicHairStyle;
   accessory: ComicAccessory;
-  build?: 'slim' | 'athletic' | 'broad';
+  defaultProp?: ComicPropType;
+  build?: ComicBuild;
+  heightRatio?: number; // 0.72..1.25
+  // Freehand custom SVG paths rendered directly onto the character rig every page
+  customHeadSvg?: string;
+  customOutfitSvg?: string;
+  customAuraSvg?: string;
+  // Psychological Character Bible
   description?: string;
+  personality?: string;
+  voiceStyle?: string;
+  coreDesire?: string;
+  fatalFlaw?: string;
+  secret?: string;
+  backstory?: string;
+  combatStyle?: string;
 }
 
 export interface ComicSceneElement {
@@ -130,6 +309,7 @@ export interface ComicSceneElement {
   strokeWidth?: number;
   opacity?: number;
   seed?: number;
+  count?: number;
 }
 
 export interface ComicPanelCharacter {
@@ -140,20 +320,23 @@ export interface ComicPanelCharacter {
   facing?: 'left' | 'right';
   pose: ComicPose;
   expression: ComicExpression;
+  prop?: ComicPropType;
   aura?: boolean;
   highlightColor?: string;
+  rotation?: number;
 }
 
 export interface ComicDialogue {
   id: string;
-  speakerId?: string; // characterId or empty for offscreen
+  speakerId?: string;
   speakerName?: string;
   text: string;
   style: ComicSpeechStyle;
   x: number; // 0..1000 bubble center
   y: number;
-  tailX?: number; // target point near speaker head
-  tailY?: number;
+  tailX?: number; // pointer target X inside panel 0..1000
+  tailY?: number; // pointer target Y inside panel 0..1000
+  maxWidth?: number; // 180..440
 }
 
 export interface ComicSfx {
@@ -162,23 +345,17 @@ export interface ComicSfx {
   y: number;
   color?: string;
   rotation?: number;
-  size?: number;
+  size?: number; // 1..3.2
 }
 
-export interface ComicPanel {
-  id: string;
-  label?: string;
-  cameraAngle: ComicCameraAngle;
-  skyTop: string;
-  skyBottom: string;
-  accent: string;
-  lighting?: 'dramatic' | 'backlit' | 'sunset' | 'moonlit' | 'flash' | 'studio_3d' | 'soft';
-  fx: ComicPanelFx;
-  sceneElements: ComicSceneElement[];
-  characters: ComicPanelCharacter[];
-  caption?: string;
-  dialogues: ComicDialogue[];
-  sfx?: ComicSfx;
+export interface ComicIssueBible {
+  genre?: string;
+  tone?: string;
+  visualInfluences?: string;
+  colorScript?: string;
+  inkStyle?: 'gpen_crisp' | 'brush_bold' | 'pencil_sketch' | 'clean_cel';
+  readingDirection?: 'ltr' | 'rtl';
+  theme?: string;
 }
 
 export interface ComicPage {
@@ -204,7 +381,8 @@ export interface ComicBook {
   title: string;
   premise: string;
   artStyle: ComicArtStyle;
-  targetInitialPages: number; // default 10
+  targetInitialPages: number;
+  issueBible?: ComicIssueBible;
   characters: ComicCharacterRig[];
   pages: ComicPage[];
   memory?: ComicMemory;
@@ -222,6 +400,7 @@ export interface ComicBook {
 export interface ComicStyleMeta {
   id: ComicArtStyle;
   name: string;
+  shortName: string;
   subtitle: string;
   paperBg: string;
   inkColor: string;
@@ -238,93 +417,99 @@ export interface ComicStyleMeta {
 export const COMIC_STYLES: ComicStyleMeta[] = [
   {
     id: 'colorful_anime',
-    name: 'Colorful Anime',
-    subtitle: 'Vibrant cel-shading, luminous skies & glossy highlights',
-    paperBg: '#FAF6F0',
-    inkColor: '#191826',
-    accent: '#E86A4A',
-    gutterColor: '#FAF6F0',
-    captionBg: '#191826',
-    captionText: '#FFF8EE',
+    name: 'Color Anime',
+    shortName: 'Color',
+    subtitle: 'Cel-shaded anime color & luminous skies',
+    paperBg: '#FCFAF6',
+    inkColor: '#14151C',
+    accent: '#E86A33',
+    gutterColor: '#FCFAF6',
+    captionBg: '#FFE68C',
+    captionText: '#14151C',
     bubbleBg: '#FFFFFF',
-    bubbleBorder: '#191826',
-    bubbleText: '#191826',
-    previewGradient: 'linear-gradient(135deg, #274C77 0%, #E07A5F 55%, #F2CC8F 100%)',
+    bubbleBorder: '#14151C',
+    bubbleText: '#14151C',
+    previewGradient: 'linear-gradient(135deg, #2563A8 0%, #EE8434 58%, #FFE28A 100%)',
   },
   {
     id: 'anime',
-    name: 'Anime / Manga',
-    subtitle: 'Crisp sumi ink, halftone screentones & speed lines',
-    paperBg: '#FAF9F5',
-    inkColor: '#111216',
+    name: 'Manga Ink',
+    shortName: 'Manga',
+    subtitle: 'Crisp black ink & halftone screentones',
+    paperBg: '#FAF8F3',
+    inkColor: '#101114',
     accent: '#2B2E36',
-    gutterColor: '#FAF9F5',
-    captionBg: '#111216',
-    captionText: '#FAF9F5',
+    gutterColor: '#FAF8F3',
+    captionBg: '#FFFFFF',
+    captionText: '#101114',
     bubbleBg: '#FFFFFF',
-    bubbleBorder: '#111216',
-    bubbleText: '#111216',
-    previewGradient: 'linear-gradient(135deg, #16181D 0%, #6A6E78 55%, #F4F2EC 100%)',
+    bubbleBorder: '#101114',
+    bubbleText: '#101114',
+    previewGradient: 'linear-gradient(135deg, #101114 0%, #6A6E78 58%, #F6F4EE 100%)',
   },
   {
     id: 'pencil',
-    name: 'Pencil Sketch',
-    subtitle: 'Warm archival paper, graphite hatching & drafted lines',
-    paperBg: '#F3EDE0',
-    inkColor: '#36332D',
-    accent: '#6B665D',
-    gutterColor: '#F3EDE0',
-    captionBg: '#E6DEC9',
-    captionText: '#2A2722',
-    bubbleBg: '#FAF6EC',
-    bubbleBorder: '#3F3B33',
-    bubbleText: '#2A2722',
-    previewGradient: 'linear-gradient(135deg, #4A463E 0%, #9E9689 55%, #F3EDE0 100%)',
+    name: 'Pencil',
+    shortName: 'Pencil',
+    subtitle: 'Graphite cross-hatching on cream paper',
+    paperBg: '#F2EBD9',
+    inkColor: '#302C26',
+    accent: '#635C52',
+    gutterColor: '#F2EBD9',
+    captionBg: '#E7DEC8',
+    captionText: '#26231E',
+    bubbleBg: '#FBF7EC',
+    bubbleBorder: '#35312A',
+    bubbleText: '#26231E',
+    previewGradient: 'linear-gradient(135deg, #3D3830 0%, #9E9484 55%, #F2EBD9 100%)',
   },
   {
     id: '3d',
-    name: '3D Render',
-    subtitle: 'Volumetric shading, specular rim lights & deep studio glow',
-    paperBg: '#12151C',
+    name: '3D Cel',
+    shortName: '3D',
+    subtitle: 'Volumetric lighting & sculpted rim shades',
+    paperBg: '#11141B',
     inkColor: '#D8A96B',
-    accent: '#5FB4C7',
-    gutterColor: '#0E1016',
-    captionBg: 'rgba(18,21,28,0.92)',
+    accent: '#38B6E8',
+    gutterColor: '#0C0E13',
+    captionBg: '#1A2130',
     captionText: '#F4EEE2',
-    bubbleBg: '#F6F4EF',
-    bubbleBorder: '#2C3442',
-    bubbleText: '#14171F',
-    previewGradient: 'linear-gradient(135deg, #0D1B2A 0%, #315D75 55%, #D8A96B 100%)',
+    bubbleBg: '#F8F6F1',
+    bubbleBorder: '#1F2633',
+    bubbleText: '#12151C',
+    previewGradient: 'linear-gradient(135deg, #0D1B2A 0%, #2C678A 55%, #E8B86B 100%)',
   },
   {
     id: 'noir_ink',
-    name: 'Noir Ink',
-    subtitle: 'High-contrast chiaroscuro shadows & amber spot color',
-    paperBg: '#0E0F12',
-    inkColor: '#F4EEE2',
-    accent: '#D89B54',
-    gutterColor: '#0B0C0F',
-    captionBg: '#D89B54',
-    captionText: '#120E08',
-    bubbleBg: '#F4EEE2',
-    bubbleBorder: '#121317',
-    bubbleText: '#121317',
-    previewGradient: 'linear-gradient(135deg, #07080A 0%, #262930 62%, #D89B54 100%)',
+    name: 'Noir',
+    shortName: 'Noir',
+    subtitle: 'Deep blacks with warm amber spot color',
+    paperBg: '#0D0E11',
+    inkColor: '#F2ECE0',
+    accent: '#DF9B4A',
+    gutterColor: '#0A0B0E',
+    captionBg: '#DF9B4A',
+    captionText: '#110D08',
+    bubbleBg: '#F5EFE3',
+    bubbleBorder: '#0E0F12',
+    bubbleText: '#111216',
+    previewGradient: 'linear-gradient(135deg, #060709 0%, #262930 62%, #DF9B4A 100%)',
   },
   {
     id: 'watercolor',
     name: 'Watercolor',
-    subtitle: 'Translucent pigment bleeds & delicate sepia linework',
-    paperBg: '#F6F1E7',
-    inkColor: '#3E332B',
-    accent: '#C47D64',
-    gutterColor: '#F6F1E7',
-    captionBg: '#EFE5D5',
-    captionText: '#3A2E26',
+    shortName: 'Wash',
+    subtitle: 'Soft pigment washes & sepia ink',
+    paperBg: '#F6F0E4',
+    inkColor: '#3B2F26',
+    accent: '#C46F50',
+    gutterColor: '#F6F0E4',
+    captionBg: '#EFE3CE',
+    captionText: '#31261F',
     bubbleBg: '#FFFDF8',
-    bubbleBorder: '#57463A',
-    bubbleText: '#2E251F',
-    previewGradient: 'linear-gradient(135deg, #4B6A7A 0%, #C47D64 55%, #F2E3C9 100%)',
+    bubbleBorder: '#503F34',
+    bubbleText: '#2A211B',
+    previewGradient: 'linear-gradient(135deg, #4B6E82 0%, #C46F50 55%, #F2E3C8 100%)',
   },
 ];
 

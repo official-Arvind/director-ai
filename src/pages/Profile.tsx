@@ -2,14 +2,10 @@ import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { ExternalLink, Key, Save, Shield, Zap } from 'lucide-react';
 import { getProfile, saveProfile, type Profile } from '../lib/db';
-import { DEFAULT_GEMINI_MODEL } from '../lib/gemini';
+import { DEFAULT_GEMINI_MODEL, FREE_TIER_MODELS_DEC_2026 } from '../lib/gemini';
 import type { BatchMode } from '../lib/types';
 
-const MODEL_SUGGESTIONS = [
-  { id: 'gemini-3.1-flash-lite', label: 'gemini-3.1-flash-lite (Default · Fast)' },
-  { id: 'gemini-2.5-flash', label: 'gemini-2.5-flash (Strong Tool Calling)' },
-  { id: 'gemini-2.5-pro', label: 'gemini-2.5-pro (Literary & Complex)' },
-];
+const MODEL_SUGGESTIONS = FREE_TIER_MODELS_DEC_2026;
 
 export default function ProfilePage() {
   const [profile, setProfile] = useState<Profile>({
@@ -47,12 +43,9 @@ export default function ProfilePage() {
       animate={{ opacity: 1, y: 0 }}
     >
       <header style={{ marginBottom: '2rem' }}>
-        <p className="mono-label" style={{ color: 'var(--amber)', marginBottom: 6 }}>
-          Local Browser Engine
-        </p>
-        <h1 className="font-serif page-title">Director Settings</h1>
+        <h1 className="font-serif page-title">Settings</h1>
         <p className="page-subtitle">
-          100% zero-backend BYOK configuration stored privately inside your browser’s IndexedDB.
+          Keys stay in your browser’s IndexedDB and are never sent to a backend.
         </p>
       </header>
 

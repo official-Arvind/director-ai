@@ -1,35 +1,63 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { ArrowLeft, BookOpen, Sparkles } from 'lucide-react';
-import { saveComic } from '../lib/db';
-import { ensureShowcaseComic } from '../lib/comicShowcase';
-import { COMIC_STYLES, type ComicArtStyle, type ComicBook } from '../lib/comicTypes';
+import { ArrowLeft, BookOpen } from 'lucide-react';
+import { getCharacters, saveComic, type Character } from '../lib/db';
+import { COMIC_STYLES, type ComicArtStyle, type ComicBook, type ComicCharacterRig } from '../lib/comicTypes';
 
 export default function ComicConfig() {
   const navigate = useNavigate();
   const [title, setTitle] = useState('');
   const [premise, setPremise] = useState('');
   const [artStyle, setArtStyle] = useState<ComicArtStyle>('colorful_anime');
+  const [vaultChars, setVaultChars] = useState<Character[]>([]);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [creating, setCreating] = useState(false);
+
+  useEffect(() => {
+    getCharacters().then(list => setVaultChars(list));
+  }, []);
+
+  const toggleCast = (id: string) => {
+    setSelectedIds(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
+  };
 
   const handleOpenBlankBook = async () => {
     setError('');
     if (!title.trim() || !premise.trim()) {
-      setError('Give your comic book a title and a story idea or opening line.');
+      setError('Enter a book title and story idea.');
       return;
     }
 
     setCreating(true);
     try {
+      const characters: ComicCharacterRig[] = vaultChars
+        .filter(c => selectedIds.includes(c.id))
+        .map(c =>
+          c.comicRig
+            ? { ...c.comicRig, id: c.id, name: c.name }
+            : {
+                id: c.id,
+                name: c.name,
+                role: c.archetype,
+                archetype: 'generic',
+                accentColor: c.accentColor || '#D8A96B',
+                skinTone: '#E8C5A8',
+                hairColor: '#1E2330',
+                outfitColor: '#253142',
+                hairStyle: 'short_messy',
+                accessory: 'none',
+                description: c.description,
+              }
+        );
+
       const book: ComicBook = {
         id: `comic-${crypto.randomUUID().slice(0, 8)}`,
         title: title.trim(),
         premise: premise.trim(),
         artStyle,
         targetInitialPages: 10,
-        characters: [],
+        characters,
         pages: [],
         stats: {
           apiCalls: 0,
@@ -47,68 +75,43 @@ export default function ComicConfig() {
     }
   };
 
-  const handleOpenShowcase = async () => {
-    const id = await ensureShowcaseComic();
-    navigate(`/comic/${id}`);
-  };
-
   const selectedMeta = COMIC_STYLES.find(s => s.id === artStyle) || COMIC_STYLES[0];
 
   return (
-    <motion.div
-      className="page-container narrow"
-      initial={{ opacity: 0, y: 14 }}
-      animate={{ opacity: 1, y: 0 }}
-    >
-      <div className="flex justify-between items-center flex-wrap gap-3" style={{ marginBottom: '1.5rem' }}>
-        <button className="btn-ghost" onClick={() => navigate('/dashboard')}>
-          <ArrowLeft size={14} /> Back to Library
-        </button>
-        <button className="studio-chip is-active" onClick={handleOpenShowcase}>
-          <Sparkles size={12} /> Browse 10-Page Showcase (0 Calls)
-        </button>
-      </div>
+    <div className="page-container narrow">
+      <button className="btn-ghost" onClick={() => navigate('/dashboard')} style={{ marginBottom: 20 }}>
+        <ArrowLeft size={14} /> Library
+      </button>
 
-      <header style={{ marginBottom: '2rem' }}>
-        <p className="mono-label" style={{ color: 'var(--amber)', marginBottom: 6 }}>
-          Pure-Code Comic Book Studio
-        </p>
-        <h1 className="font-serif page-title">Create a Blank Comic Book</h1>
-        <p className="page-subtitle">
-          Name your book, write your opening story idea, and pick an art style. Your blank comic opens immediately — then a single AI builds every character and scene in code across 10 live pages.
-        </p>
+      <header style={{ marginBottom: 24 }}>
+        <h1 className="font-serif page-title">New Comic</h1>
+        <p className="page-subtitle">Set the title, premise, and art style. Generates 10 pages first, then continues on demand.</p>
       </header>
 
       <div className="form-surface">
         <div className="field-group">
-          <label className="field-label">Comic Book Name</label>
+          <label className="field-label">Title</label>
           <input
             className="field-input"
             value={title}
             onChange={e => setTitle(e.target.value)}
-            placeholder="e.g. Echoes of Iron, Starfall Courier, Rain Over Shibuya"
+            placeholder="e.g. Echoes of Iron"
           />
         </div>
 
         <div className="field-group">
-          <label className="field-label">Story Idea / Opening Starting Point</label>
+          <label className="field-label">Story Idea or Opening</label>
           <textarea
             className="field-input"
             value={premise}
             onChange={e => setPremise(e.target.value)}
-            placeholder="e.g. A quiet high school astronomer discovers that every falling star above her rooftop is actually a message from her missing twin brother..."
-            style={{ minHeight: 112, resize: 'vertical' }}
+            placeholder="What happens on page one?"
+            style={{ minHeight: 104, resize: 'vertical' }}
           />
         </div>
 
         <div className="field-group">
-          <div className="flex justify-between items-center" style={{ marginBottom: 8 }}>
-            <label className="field-label" style={{ margin: 0 }}>Comic Art Style</label>
-            <span className="mono-tiny" style={{ color: 'var(--amber)' }}>
-              Switchable live anytime after generation
-            </span>
-          </div>
-
+          <label className="field-label">Art Style</label>
           <div className="comic-style-grid">
             {COMIC_STYLES.map(st => (
               <button
@@ -125,7 +128,24 @@ export default function ComicConfig() {
           </div>
         </div>
 
-        {/* Live Blank Book Preview Strip */}
+        {vaultChars.length > 0 && (
+          <div className="field-group">
+            <label className="field-label">Cast from Vault (optional)</label>
+            <div className="chip-grid">
+              {vaultChars.map(ch => (
+                <button
+                  key={ch.id}
+                  type="button"
+                  className={`studio-chip ${selectedIds.includes(ch.id) ? 'is-active' : ''}`}
+                  onClick={() => toggleCast(ch.id)}
+                >
+                  {ch.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         <div
           className="blank-preview-strip"
           style={{
@@ -135,13 +155,13 @@ export default function ComicConfig() {
           }}
         >
           <span className="mono-tiny" style={{ color: selectedMeta.accent }}>
-            ISSUE #1 · 10 PAGES · {selectedMeta.name.toUpperCase()}
+            {selectedMeta.name} · 10 pages
           </span>
           <div className="blank-preview-title">
-            {title.trim() || 'YOUR COMIC TITLE'}
+            {title.trim() || 'Untitled Issue'}
           </div>
           <div className="blank-preview-premise">
-            {premise.trim() || 'Your story idea & blank drafting panels will open here…'}
+            {premise.trim() || 'Your blank comic cover opens next.'}
           </div>
         </div>
 
@@ -149,13 +169,13 @@ export default function ComicConfig() {
 
         <button
           className="btn-amber w-full"
-          style={{ padding: '14px 24px', fontSize: '0.95rem', marginTop: 14 }}
+          style={{ padding: '13px 20px', marginTop: 16 }}
           onClick={handleOpenBlankBook}
           disabled={creating}
         >
-          <BookOpen size={16} /> Open Blank Comic Book
+          <BookOpen size={15} /> Open Blank Book
         </button>
       </div>
-    </motion.div>
+    </div>
   );
 }

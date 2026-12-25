@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { HashRouter, Route, Routes, useLocation } from 'react-router-dom';
 import Navigation from './components/Navigation';
 import Landing from './pages/Landing';
@@ -15,6 +16,10 @@ function AppLayout() {
     location.pathname.startsWith('/story/') ||
     (location.pathname.startsWith('/comic/') && location.pathname !== '/comic/new');
   const isLanding = location.pathname === '/';
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [location.pathname]);
 
   return (
     <div className={`app-shell ${isStudio ? 'is-studio' : ''} ${isLanding ? 'is-landing' : ''}`}>

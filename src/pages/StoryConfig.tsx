@@ -155,12 +155,9 @@ export default function StoryConfig() {
       </button>
 
       <header style={{ marginBottom: '2rem' }}>
-        <p className="mono-label" style={{ color: 'var(--amber)', marginBottom: 6 }}>
-          New Live Story Canvas
-        </p>
-        <h1 className="font-serif page-title">Configure Your Production</h1>
+        <h1 className="font-serif page-title">New Story</h1>
         <p className="page-subtitle">
-          One unified AI will direct every selected character POV and draw the living animated canvas using batched tool calls.
+          One model directs every selected POV and draws the stage with batched tool calls.
         </p>
       </header>
 

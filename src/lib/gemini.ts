@@ -2,7 +2,24 @@ import { getProfile } from './db';
 import type { Character } from './types';
 
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
-export const DEFAULT_GEMINI_MODEL = 'gemini-3.1-flash-lite';
+// Latest December 2026 Google AI Studio Free-Tier default (verified 200 OK w/ parallel tool calling)
+export const DEFAULT_GEMINI_MODEL = 'gemini-4-hydrogen';
+
+export const FREE_TIER_MODELS_DEC_2026 = [
+  { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', note: 'Default · Smartest fast free model (Dec 2026)' },
+  { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite', note: 'Fastest · High RPM' },
+  { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', note: 'Deep reasoning & agentic tool calling' },
+  { id: 'gemini-helium', label: 'Gemini Helium', note: 'GA Dec 18, 2026' },
+  { id: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash-Lite', note: 'Lightweight legacy free' },
+];
+
+const MODEL_FALLBACK_ORDER = [
+  'gemini-4-hydrogen',
+  'gemini-3.5-flash-lite',
+  'gemini-3.8-flash',
+  'gemini-3.1-flash-lite',
+  'gemini-helium',
+];
 
 let activeKeyIndex = 0;
 
@@ -21,7 +38,7 @@ export async function getPreferredModel(): Promise<string> {
 export async function getActiveApiKey(): Promise<string> {
   const keys = await getValidApiKeys();
   if (keys.length === 0) {
-    throw new Error('No Gemini API key found. Add one in Profile to direct with AI, or explore the built-in Showcase Story (0 API calls).');
+    throw new Error('No Gemini API key found. Add one in Settings to generate with AI.');
   }
   activeKeyIndex = (activeKeyIndex + 1) % keys.length;
   return keys[activeKeyIndex];
@@ -58,45 +75,52 @@ async function fetchWithKeyRotation(
 ): Promise<{ data: any; modelUsed: string }> {
   const keys = await getValidApiKeys();
   if (keys.length === 0) {
-    throw new Error('No Gemini API key found. Add one in Profile to generate with AI.');
+    throw new Error('No Gemini API key found. Add one in Settings to generate with AI.');
   }
 
-  const modelUsed = modelOverride || (await getPreferredModel());
-  const maxRetries = Math.max(keys.length, 1);
+  const preferred = modelOverride || (await getPreferredModel());
+  const candidates = [preferred, ...MODEL_FALLBACK_ORDER.filter(m => m !== preferred)];
   let lastError: Error | null = null;
 
-  for (let attempt = 0; attempt < maxRetries; attempt++) {
-    const apiKey = await getActiveApiKey();
-    const url = `${GEMINI_API_BASE}/${encodeURIComponent(modelUsed)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  for (const modelUsed of candidates) {
+    const attemptsForModel = Math.max(keys.length, 1);
+    for (let attempt = 0; attempt < attemptsForModel; attempt++) {
+      const apiKey = await getActiveApiKey();
+      const url = `${GEMINI_API_BASE}/${encodeURIComponent(modelUsed)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
-    try {
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
+      try {
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
 
-      if (!response.ok) {
-        const errorText = await response.text();
-        if ((response.status === 429 || response.status === 503) && attempt < maxRetries - 1) {
-          console.warn(`Gemini ${response.status}; rotating API key and retrying...`);
-          lastError = new Error(`Gemini API (${response.status}): ${errorText.slice(0, 240)}`);
+        if (!response.ok) {
+          const errorText = await response.text();
+          if (response.status === 429 || response.status === 503 || response.status === 404) {
+            console.warn(`Gemini ${modelUsed} returned ${response.status}; trying fallback...`);
+            lastError = new Error(`Gemini API (${modelUsed} ${response.status}): ${errorText.slice(0, 220)}`);
+            if (keys.length > 1 && attempt < attemptsForModel - 1) {
+              continue;
+            }
+            break; // jump immediately to next free model in Dec 2026 fallback chain!
+          }
+          throw new Error(`Gemini API Error (${response.status}): ${errorText.slice(0, 320)}`);
+        }
+
+        const data = await response.json();
+        return { data, modelUsed };
+      } catch (err: any) {
+        lastError = err instanceof Error ? err : new Error(String(err));
+        if (attempt < attemptsForModel - 1) {
+          await new Promise(resolve => setTimeout(resolve, 450));
           continue;
         }
-        throw new Error(`Gemini API Error (${response.status}): ${errorText.slice(0, 320)}`);
-      }
-
-      const data = await response.json();
-      return { data, modelUsed };
-    } catch (err: any) {
-      lastError = err instanceof Error ? err : new Error(String(err));
-      if (attempt === maxRetries - 1) {
-        throw lastError;
       }
     }
   }
 
-  throw lastError || new Error('All API keys failed or were rate limited.');
+  throw lastError || new Error('All free Gemini models are temporarily unavailable or rate limited.');
 }
 
 /**
